@@ -440,17 +440,17 @@ async function fetchAIAdvice(weather, cityName, customPrompt) {
   const prompt = customPrompt
     ? `Ти — турботливий ШІ-асистент з погоди. ${context}${customPrompt} Відповідай коротко (2-3 речення) українською мовою.`
     : `Ти — турботливий та дотепний ШІ-асистент. ${context}Напиши коротку (до 3 речень) пораду українською: що вдягнути, чи брати парасольку, який настрій дня.`;
-  
-  const url = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-pro:generateContent?key=${GEMINI_API_KEY}`;
+   
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${GEMINI_API_KEY}`;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
+  const timeout = setTimeout(() => controller.abort(), 25000);
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.7, maxOutputTokens: 256 },
+        generationConfig: { temperature: 0.7, maxOutputTokens: 512, thinkingConfig: { thinkingBudget: 0 } },
       }),
       signal: controller.signal,
     });
@@ -460,7 +460,13 @@ async function fetchAIAdvice(weather, cityName, customPrompt) {
       throw new Error(err?.error?.message || `Gemini (${res.status})`);
     }
     const data = await res.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'Не вдалося отримати пораду.';
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    const finalText = parts
+      .filter(p => !p.thought && p.text)
+      .map(p => p.text)
+      .join(' ')
+      .trim();
+    return finalText || 'Не вдалося отримати пораду.';
   } catch (e) {
     clearTimeout(timeout);
     if (e.name === 'AbortError') throw new Error('Час очікування вичерпано');
